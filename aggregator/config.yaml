@@ -1,0 +1,17 @@
+server:
+  host: 0.0.0.0
+  port: 50052
+
+security:
+  enable_gradient_clipping: true
+  max_grad_norm: 1.0
+  enable_outlier_detection: true
+  zscore_threshold: 3.0
+
+differential_privacy:
+  noise_multiplier: 1.0
+  max_grad_norm: 1.0
+
+secure_aggregation:
+  n_shares: 5
+  threshold: 3

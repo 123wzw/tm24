@@ -1,0 +1,18 @@
+coordinator:
+  address: localhost:50051
+
+client:
+  id: client_001
+  address: localhost:8001
+
+training:
+  batch_size: 32
+  epochs_per_round: 1
+  learning_rate: 0.01
+  momentum: 0.5
+  use_fedprox: true
+
+data:
+  partition_type: iid
+  n_clients: 3
+  client_index: 0

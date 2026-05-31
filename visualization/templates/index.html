@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>联邦学习数据分布可视化</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1rem;
+        }
+
+        .controls {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+
+        .control-group {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .control-item label {
+            font-weight: 600;
+            color: #555;
+            font-size: 0.9rem;
+        }
+
+        select, button {
+            padding: 10px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            font-weight: 600;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+
+        .stat-card .value {
+            font-size: 2rem;
+            font-weight: bold;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat-card .label {
+            color: #888;
+            font-size: 0.9rem;
+            margin-top: 5px;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .chart-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+
+        .chart-card h3 {
+            margin-bottom: 15px;
+            color: #333;
+            font-size: 1.2rem;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 400px;
+        }
+
+        .scatter-container {
+            position: relative;
+            height: 500px;
+        }
+
+        .client-list {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+
+        .client-list h3 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: #555;
+        }
+
+        tr:hover {
+            background: #f8f9fa;
+        }
+
+        .anomaly-badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .anomaly-yes {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .anomaly-no {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            color: #888;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .mu-bar {
+            width: 100px;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .mu-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>联邦学习数据分布可视化</h1>
+            <p>客户端数据分布分析 | t-SNE/UMAP 降维可视化 | 异常检测</p>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <div class="control-item">
+                    <label>任务选择</label>
+                    <select id="taskSelect">
+                        <option value="">加载中...</option>
+                    </select>
+                </div>
+                <div class="control-item">
+                    <label>降维方法</label>
+                    <select id="methodSelect">
+                        <option value="tsne">t-SNE</option>
+                        <option value="umap">UMAP</option>
+                    </select>
+                </div>
+                <div class="control-item">
+                    <button onclick="refreshData()">刷新数据</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>加载数据中...</p>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="value" id="totalClients">0</div>
+                <div class="label">总客户端数</div>
+            </div>
+            <div class="stat-card">
+                <div class="value" id="anomalyClients">0</div>
+                <div class="label">异常客户端</div>
+            </div>
+            <div class="stat-card">
+                <div class="value" id="avgNonIID">0.00</div>
+                <div class="label">平均 Non-IID 分数</div>
+            </div>
+            <div class="stat-card">
+                <div class="value" id="avgMu">0.0000</div>
+                <div class="label">平均近端参数 μ</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>数据分布散点图 (<span id="methodName">t-SNE</span>)</h3>
+                <div class="scatter-container">
+                    <canvas id="scatterChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <h3>客户端标签分布</h3>
+                <div class="chart-container">
+                    <canvas id="distributionChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>近端参数 μ 分布</h3>
+                <div class="chart-container">
+                    <canvas id="muChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <h3>异常分数分布</h3>
+                <div class="chart-container">
+                    <canvas id="anomalyChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="client-list">
+            <h3>客户端详情列表</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>客户端 ID</th>
+                        <th>样本数量</th>
+                        <th>Non-IID 分数</th>
+                        <th>近端参数 μ</th>
+                        <th>异常分数</th>
+                        <th>状态</th>
+                    </tr>
+                </thead>
+                <tbody id="clientTable">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let scatterChart, distributionChart, muChart, anomalyChart;
+        let currentData = null;
+
+        async function loadTasks() {
+            try {
+                const response = await fetch('/api/tasks');
+                const data = await response.json();
+
+                const select = document.getElementById('taskSelect');
+                select.innerHTML = '';
+
+                if (data.success && data.tasks.length > 0) {
+                    data.tasks.forEach(task => {
+                        const option = document.createElement('option');
+                        option.value = task.task_id;
+                        option.textContent = `${task.name} (${task.status})`;
+                        select.appendChild(option);
+                    });
+                    select.value = data.tasks[0].task_id;
+                    refreshData();
+                } else {
+                    const option = document.createElement('option');
+                    option.value = '';
+                    option.textContent = '无可用任务';
+                    select.appendChild(option);
+                }
+            } catch (error) {
+                console.error('加载任务失败:', error);
+            }
+        }
+
+        async function refreshData() {
+            const taskId = document.getElementById('taskSelect').value;
+            const method = document.getElementById('methodSelect').value;
+
+            if (!taskId) {
+                alert('请选择一个任务');
+                return;
+            }
+
+            document.getElementById('loading').classList.add('active');
+            document.getElementById('methodName').textContent = method.toUpperCase();
+
+            try {
+                const response = await fetch(`/api/distributions?task_id=${taskId}&method=${method}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    currentData = data;
+                    updateStats(data);
+                    updateCharts(data, method);
+                    updateTable(data);
+                } else {
+                    alert('加载数据失败: ' + data.message);
+                }
+            } catch (error) {
+                console.error('加载数据失败:', error);
+                alert('加载数据失败');
+            } finally {
+                document.getElementById('loading').classList.remove('active');
+            }
+        }
+
+        function updateStats(data) {
+            const distributions = data.distributions;
+            document.getElementById('totalClients').textContent = distributions.length;
+
+            const anomalyCount = distributions.filter(d => d.is_anomaly).length;
+            document.getElementById('anomalyClients').textContent = anomalyCount;
+
+            document.getElementById('avgNonIID').textContent = data.overall_non_iid.toFixed(2);
+
+            const avgMu = distributions.reduce((sum, d) => sum + d.proximal_mu, 0) / distributions.length;
+            document.getElementById('avgMu').textContent = avgMu.toFixed(4);
+        }
+
+        function updateCharts(data, method) {
+            const distributions = data.distributions;
+
+            const colors = distributions.map(d =>
+                d.is_anomaly ? 'rgba(244, 67, 54, 0.8)' : 'rgba(102, 126, 234, 0.8)'
+            );
+            const borderColors = distributions.map(d =>
+                d.is_anomaly ? 'rgba(244, 67, 54, 1)' : 'rgba(102, 126, 234, 1)'
+            );
+
+            if (scatterChart) scatterChart.destroy();
+            const scatterCtx = document.getElementById('scatterChart').getContext('2d');
+            scatterChart = new Chart(scatterCtx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: '正常客户端',
+                        data: distributions.filter(d => !d.is_anomaly).map(d => ({
+                            x: method === 'tsne' ? (d.tsne_embedding?.[0] || 0) : (d.umap_embedding?.[0] || 0),
+                            y: method === 'tsne' ? (d.tsne_embedding?.[1] || 0) : (d.umap_embedding?.[1] || 0),
+                            client_id: d.client_id
+                        })),
+                        backgroundColor: 'rgba(102, 126, 234, 0.8)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        pointRadius: 8,
+                        pointHoverRadius: 12
+                    }, {
+                        label: '异常客户端',
+                        data: distributions.filter(d => d.is_anomaly).map(d => ({
+                            x: method === 'tsne' ? (d.tsne_embedding?.[0] || 0) : (d.umap_embedding?.[1] || 0),
+                            y: method === 'tsne' ? (d.tsne_embedding?.[1] || 0) : (d.umap_embedding?.[1] || 0),
+                            client_id: d.client_id
+                        })),
+                        backgroundColor: 'rgba(244, 67, 54, 0.8)',
+                        borderColor: 'rgba(244, 67, 54, 1)',
+                        pointRadius: 10,
+                        pointHoverRadius: 14
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.raw.client_id;
+                                }
+                            }
+                        },
+                        legend: {
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: `${method.toUpperCase()} 1`
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: `${method.toUpperCase()} 2`
+                            }
+                        }
+                    }
+                }
+            });
+
+            if (distributionChart) distributionChart.destroy();
+            const distCtx = document.getElementById('distributionChart').getContext('2d');
+            const labelDistData = distributions.map(d => ({
+                label: d.client_id.substring(0, 10),
+                data: d.distribution?.label_distribution || Array(10).fill(0),
+                borderColor: d.is_anomaly ? 'rgba(244, 67, 54, 1)' : `hsl(${distributions.indexOf(d) * 36}, 70%, 60%)`,
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                tension: 0.4,
+                pointRadius: 4,
+                pointBackgroundColor: d.is_anomaly ? 'rgba(244, 67, 54, 1)' : `hsl(${distributions.indexOf(d) * 36}, 70%, 60%)`
+            }));
+
+            distributionChart = new Chart(distCtx, {
+                type: 'line',
+                data: {
+                    labels: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+                    datasets: labelDistData
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: '标签类别'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: '比例'
+                            },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            if (muChart) muChart.destroy();
+            const muCtx = document.getElementById('muChart').getContext('2d');
+            muChart = new Chart(muCtx, {
+                type: 'bar',
+                data: {
+                    labels: distributions.map(d => d.client_id.substring(0, 10)),
+                    datasets: [{
+                        label: '近端参数 μ',
+                        data: distributions.map(d => d.proximal_mu),
+                        backgroundColor: distributions.map(d =>
+                            d.is_anomaly ? 'rgba(244, 67, 54, 0.7)' : 'rgba(102, 126, 234, 0.7)'
+                        ),
+                        borderColor: distributions.map(d =>
+                            d.is_anomaly ? 'rgba(244, 67, 54, 1)' : 'rgba(102, 126, 234, 1)'
+                        ),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'μ 值'
+                            }
+                        }
+                    }
+                }
+            });
+
+            if (anomalyChart) anomalyChart.destroy();
+            const anomalyCtx = document.getElementById('anomalyChart').getContext('2d');
+            anomalyChart = new Chart(anomalyCtx, {
+                type: 'bar',
+                data: {
+                    labels: distributions.map(d => d.client_id.substring(0, 10)),
+                    datasets: [{
+                        label: '异常分数',
+                        data: distributions.map(d => d.anomaly_score),
+                        backgroundColor: distributions.map(d =>
+                            d.is_anomaly ? 'rgba(244, 67, 54, 0.7)' : 'rgba(76, 175, 80, 0.7)'
+                        ),
+                        borderColor: distributions.map(d =>
+                            d.is_anomaly ? 'rgba(244, 67, 54, 1)' : 'rgba(76, 175, 80, 1)'
+                        ),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: '异常分数'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTable(data) {
+            const tbody = document.getElementById('clientTable');
+            tbody.innerHTML = '';
+
+            data.distributions.forEach(d => {
+                const tr = document.createElement('tr');
+                const muPercent = Math.min(100, (d.proximal_mu / 0.1) * 100);
+
+                tr.innerHTML = `
+                    <td><code>${d.client_id}</code></td>
+                    <td>${d.distribution?.num_samples || 0}</td>
+                    <td>${(d.distribution?.non_iid_score || 0).toFixed(3)}</td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span>${d.proximal_mu.toFixed(4)}</span>
+                            <div class="mu-bar">
+                                <div class="mu-fill" style="width: ${muPercent}%"></div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>${d.anomaly_score.toFixed(3)}</td>
+                    <td><span class="anomaly-badge ${d.is_anomaly ? 'anomaly-yes' : 'anomaly-no'}">
+                        ${d.is_anomaly ? '异常' : '正常'}
+                    </span></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        document.getElementById('methodSelect').addEventListener('change', refreshData);
+
+        loadTasks();
+        setInterval(refreshData, 30000);
+    </script>
+</body>
+</html>

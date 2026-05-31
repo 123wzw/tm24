@@ -1,0 +1,216 @@
+syntax = "proto3";
+
+package federatedlearning;
+
+option go_package = "./proto";
+
+service CoordinatorService {
+  rpc RegisterClient(RegisterClientRequest) returns (RegisterClientResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc GetGlobalModel(GetGlobalModelRequest) returns (GetGlobalModelResponse);
+  rpc UploadModelUpdate(UploadModelUpdateRequest) returns (UploadModelUpdateResponse);
+  rpc CreateTrainingTask(CreateTrainingTaskRequest) returns (CreateTrainingTaskResponse);
+  rpc GetTaskStatus(GetTaskStatusRequest) returns (GetTaskStatusResponse);
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc GetClientDistributions(GetClientDistributionsRequest) returns (GetClientDistributionsResponse);
+  rpc UpdateClientDistribution(UpdateClientDistributionRequest) returns (UpdateClientDistributionResponse);
+}
+
+message GetClientDistributionsRequest {
+  string task_id = 1;
+  bool include_anomaly_scores = 2;
+}
+
+message ClientDistributionData {
+  string client_id = 1;
+  DataDistribution distribution = 2;
+  float anomaly_score = 3;
+  bool is_anomaly = 4;
+  float proximal_mu = 5;
+  repeated float tsne_embedding = 6;
+  repeated float umap_embedding = 7;
+}
+
+message GetClientDistributionsResponse {
+  bool success = 1;
+  repeated ClientDistributionData distributions = 2;
+  string message = 3;
+  float overall_non_iid_score = 4;
+}
+
+message UpdateClientDistributionRequest {
+  string client_id = 1;
+  string task_id = 2;
+  DataDistribution distribution = 3;
+}
+
+message UpdateClientDistributionResponse {
+  bool success = 1;
+  string message = 2;
+  float assigned_mu = 3;
+}
+
+service AggregatorService {
+  rpc AggregateUpdates(AggregateUpdatesRequest) returns (AggregateUpdatesResponse);
+  rpc GetAggregatedModel(GetAggregatedModelRequest) returns (GetAggregatedModelResponse);
+}
+
+message ModelTensor {
+  string name = 1;
+  bytes data = 2;
+  repeated int64 shape = 3;
+  string dtype = 4;
+}
+
+message Model {
+  string version = 1;
+  repeated ModelTensor tensors = 2;
+  int64 timestamp = 3;
+  string task_id = 4;
+  string client_id = 5;
+}
+
+message DataDistribution {
+  repeated float label_distribution = 1;
+  repeated float feature_mean = 2;
+  repeated float feature_std = 3;
+  float non_iid_score = 4;
+  int32 num_classes = 5;
+  int32 num_samples = 6;
+}
+
+message ClientInfo {
+  string client_id = 1;
+  string address = 2;
+  int32 dataset_size = 3;
+  map<string, string> metadata = 4;
+  DataDistribution data_distribution = 5;
+}
+
+message RegisterClientRequest {
+  ClientInfo client = 1;
+}
+
+message RegisterClientResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message HeartbeatRequest {
+  string client_id = 1;
+  float current_loss = 2;
+  int32 current_round = 3;
+}
+
+message HeartbeatResponse {
+  bool active = 1;
+  string current_task_id = 2;
+  int32 expected_round = 3;
+  bool should_train = 4;
+}
+
+message GetGlobalModelRequest {
+  string client_id = 1;
+  string task_id = 2;
+}
+
+message GetGlobalModelResponse {
+  bool success = 1;
+  Model model = 2;
+  string message = 3;
+  map<string, string> hyperparameters = 4;
+  float proximal_mu = 5;
+  string fedprox_enabled = 6;
+}
+
+message UploadModelUpdateRequest {
+  string client_id = 1;
+  string task_id = 2;
+  int32 round_number = 3;
+  Model model_update = 4;
+  int32 samples_trained = 5;
+  float loss = 6;
+}
+
+message UploadModelUpdateResponse {
+  bool success = 1;
+  string message = 2;
+  bool round_complete = 3;
+}
+
+message CreateTrainingTaskRequest {
+  string name = 1;
+  string description = 2;
+  int32 total_rounds = 3;
+  int32 min_clients_per_round = 4;
+  map<string, string> hyperparameters = 5;
+  Model initial_model = 6;
+}
+
+message CreateTrainingTaskResponse {
+  bool success = 1;
+  string task_id = 2;
+  string message = 3;
+}
+
+message GetTaskStatusRequest {
+  string task_id = 1;
+}
+
+message TaskStatus {
+  string task_id = 1;
+  string name = 2;
+  string status = 3;
+  int32 current_round = 4;
+  int32 total_rounds = 5;
+  int32 active_clients = 6;
+  float latest_loss = 7;
+  int64 created_at = 8;
+}
+
+message GetTaskStatusResponse {
+  bool success = 1;
+  TaskStatus task = 2;
+  string message = 3;
+}
+
+message ListTasksRequest {
+  int32 page_size = 1;
+  int32 page_number = 2;
+}
+
+message ListTasksResponse {
+  bool success = 1;
+  repeated TaskStatus tasks = 2;
+  int32 total_count = 3;
+  string message = 4;
+}
+
+message AggregateUpdatesRequest {
+  string task_id = 1;
+  int32 round_number = 2;
+  repeated Model client_updates = 3;
+  repeated int32 sample_counts = 4;
+  bool use_differential_privacy = 5;
+  float noise_multiplier = 6;
+  bool use_secure_aggregation = 7;
+  int32 secret_shares = 8;
+  int32 reconstruction_threshold = 9;
+}
+
+message AggregateUpdatesResponse {
+  bool success = 1;
+  Model aggregated_model = 2;
+  string message = 3;
+}
+
+message GetAggregatedModelRequest {
+  string task_id = 1;
+  int32 round_number = 2;
+}
+
+message GetAggregatedModelResponse {
+  bool success = 1;
+  Model model = 2;
+  string message = 3;
+}
